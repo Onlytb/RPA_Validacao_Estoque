@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Validação de Estoque</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.sheetjs.com/xlsx-latest/package/dist/xlsx.full.min.js"></script>
+</head>
+<body class="bg-slate-100 font-sans text-slate-800 min-h-screen flex items-start justify-center p-6">
+
+    <div class="max-w-5xl w-full flex flex-col gap-6">
+        
+        <div class="w-full bg-white rounded-2xl shadow-xl overflow-hidden border border-slate-200">
+            <div class="bg-blue-600 p-6 text-white flex justify-between items-center">
+                <div>
+                    <h1 class="text-2xl font-bold flex items-center gap-2">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 13V6a2 2 0 00-2-2H6a2 2 0 00-2 2v7m16 0v5a2 2 0 01-2 2H6a2 2 0 01-2-2v-5m16 0h-2.586a1 1 0 00-.707.293l-2.414 2.414a1 1 0 01-.707.293h-3.172a1 1 0 01-.707-.293l-2.414-2.414A1 1 0 006.586 13H4"></path></svg>
+                        Validação de Estoque Integrada
+                    </h1>
+                    <p class="text-blue-100 mt-1 text-sm">Selecione o atendimento e inicie a orquestração dos relatórios SAP.</p>
+                </div>
+            </div>
+
+            <div class="p-6 space-y-6">
+                <div>
+                    <label class="block text-sm font-semibold text-slate-700 mb-2">1. Selecionar Atendimento Base</label>
+                    <div class="flex gap-4">
+                        <select id="select-arquivo" class="flex-1 bg-slate-50 border border-slate-300 text-slate-900 text-sm rounded-lg focus:ring-blue-500 focus:border-blue-500 block p-2.5">
+                            <option value="">Carregando arquivos...</option>
+                        </select>
+                        <button id="btn-iniciar" onclick="iniciarOrquestrador()" class="bg-emerald-500 hover:bg-emerald-600 text-white font-bold py-2 px-6 rounded-lg transition-colors flex items-center gap-2 shadow-sm disabled:opacity-50 disabled:cursor-not-allowed">
+                            <span id="btn-text">Iniciar Extração</span>
+                        </button>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-sm font-semibold text-slate-700 mb-2">2. Monitor de Atividades do Robô</label>
+                    <div id="log-panel" class="bg-slate-900 rounded-lg p-4 h-64 overflow-y-auto font-mono text-sm shadow-inner border border-slate-800">
+                        <div class="text-slate-400 italic mb-2">Aguardando início do processo...</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="w-full bg-white rounded-2xl shadow-xl overflow-hidden border border-slate-200">
+            <div class="bg-slate-50 border-b border-slate-200 p-6 flex justify-between items-center">
+                <h2 class="text-xl font-bold text-slate-800">3. Análise de Cortes (Faltantes)</h2>
+                <div class="flex gap-3">
+                    <button onclick="carregarAnalise()" class="bg-blue-100 text-blue-700 hover:bg-blue-200 font-semibold py-2 px-4 rounded-lg transition-colors text-sm">
+                        Gerar / Atualizar Análise
+                    </button>
+                    <button id="btn-exportar" onclick="exportarExcel()" disabled class="bg-emerald-100 text-emerald-700 hover:bg-emerald-200 font-semibold py-2 px-4 rounded-lg transition-colors text-sm disabled:opacity-50 disabled:cursor-not-allowed">
+                        Baixar XLSX
+                    </button>
+                </div>
+            </div>
+            
+            <div class="p-6">
+                <div class="overflow-x-auto rounded-lg border border-slate-200">
+                    <table class="w-full text-sm text-left text-slate-600">
+                        <thead class="text-xs text-slate-700 uppercase bg-slate-100 border-b border-slate-200">
+                            <tr>
+                                <th class="px-6 py-3 font-bold">Produto</th>
+                                <th class="px-6 py-3 font-bold">Qtd. Nec</th>
+                                <th class="px-6 py-3 font-bold">Qtd. Disp</th>
+                                <th class="px-6 py-3 font-bold text-red-600">Faltante</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tabela-resultados">
+                            <tr>
+                                <td colspan="4" class="px-6 py-8 text-center text-slate-400 italic">
+                                    Clique em "Gerar Análise" após a conclusão dos robôs.
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <script>
+        // Carrega arquivos na inicialização
+        document.addEventListener('DOMContentLoaded', async () => {
+            const select = document.getElementById('select-arquivo');
+            try {
+                const response = await fetch('/api/arquivos');
+                const data = await response.json();
+                select.innerHTML = '';
+                if(data.arquivos.length === 0) {
+                    select.innerHTML = '<option value="">Nenhuma planilha encontrada</option>';
+                    return;
+                }
+                data.arquivos.forEach(arq => {
+                    const option = document.createElement('option');
+                    option.value = arq;
+                    option.textContent = arq;
+                    select.appendChild(option);
+                });
+            } catch (error) {
+                select.innerHTML = '<option value="">Erro ao buscar arquivos</option>';
+            }
+        });
+
+        function formatarLog(mensagem) {
+            if(mensagem.includes("✅")) return `<div class="text-emerald-400 font-semibold mb-1">${mensagem}</div>`;
+            if(mensagem.includes("❌")) return `<div class="text-red-400 font-semibold mb-1">${mensagem}</div>`;
+            if(mensagem.includes("->")) return `<div class="text-blue-300 ml-4 mb-1">${mensagem}</div>`;
+            if(mensagem.includes("===")) return `<div class="text-slate-500 my-2">${mensagem}</div>`;
+            if(mensagem.includes("[")) return `<div class="text-purple-300 font-bold mt-2 mb-1">${mensagem}</div>`;
+            return `<div class="text-slate-300 mb-1">${mensagem}</div>`;
+        }
+
+        function iniciarOrquestrador() {
+            const arquivo = document.getElementById('select-arquivo').value;
+            if(!arquivo) return alert("Selecione um arquivo.");
+
+            const btn = document.getElementById('btn-iniciar');
+            const btnText = document.getElementById('btn-text');
+            const logPanel = document.getElementById('log-panel');
+            
+            btn.disabled = true;
+            btnText.textContent = "Processando SAP...";
+            logPanel.innerHTML = formatarLog("🔄 Iniciando orquestração no servidor...");
+
+            const ws = new WebSocket(`ws://${window.location.host}/ws/iniciar`);
+
+            ws.onopen = () => ws.send(JSON.stringify({ arquivo: arquivo }));
+            
+            ws.onmessage = (event) => {
+                logPanel.innerHTML += formatarLog(event.data);
+                logPanel.scrollTop = logPanel.scrollHeight; 
+                
+                if(event.data.includes("Processo Orquestrado Finalizado")) {
+                    btn.disabled = false;
+                    btnText.textContent = "Iniciar Extração";
+                    // Tenta puxar a análise automaticamente!
+                    carregarAnalise();
+                }
+            };
+
+            ws.onerror = () => {
+                logPanel.innerHTML += formatarLog("❌ Erro de conexão com o backend.");
+                btn.disabled = false;
+                btnText.textContent = "Iniciar Extração";
+            };
+        }
+
+        // Variável global para armazenar os dados para o download do Excel
+        let dadosCortes = [];
+
+        async function carregarAnalise() {
+            const tbody = document.getElementById('tabela-resultados');
+            const btnExportar = document.getElementById('btn-exportar');
+            
+            tbody.innerHTML = '<tr><td colspan="4" class="px-6 py-4 text-center">Calculando dados...</td></tr>';
+            
+            try {
+                const response = await fetch('/api/validar_estoque');
+                const result = await response.json();
+
+                if(result.status === "erro") {
+                    tbody.innerHTML = `<tr><td colspan="4" class="px-6 py-4 text-center text-red-500">${result.mensagem}</td></tr>`;
+                    return;
+                }
+
+                dadosCortes = result.dados;
+
+                if(dadosCortes.length === 0) {
+                    tbody.innerHTML = '<tr><td colspan="4" class="px-6 py-8 text-center text-emerald-600 font-bold">🎉 Nenhum corte! Estoque atende 100% da demanda.</td></tr>';
+                    btnExportar.disabled = true;
+                    return;
+                }
+
+                tbody.innerHTML = '';
+                dadosCortes.forEach(item => {
+                    const tr = document.createElement('tr');
+                    tr.className = "bg-white border-b hover:bg-slate-50";
+                    
+                    // Adicionei um || 0 (ou zero) por segurança. 
+                    // Se algum valor vier vazio do SAP, ele mostra 0 no lugar do undefined.
+                    tr.innerHTML = `
+                        <td class="px-6 py-2 font-medium text-slate-900">${item['Produto'] || '-'}</td>
+                        <td class="px-6 py-2 text-slate-600">${item['Qtd_Nec'] || 0}</td>
+                        <td class="px-6 py-2 text-emerald-600 font-medium">${item['Qtd_Disp'] || 0}</td>
+                        <td class="px-6 py-2 text-red-600 font-bold">${item['Faltante'] || 0}</td>
+                    `;
+                    tbody.appendChild(tr);
+                });
+
+                // Libera o botão de exportar
+                btnExportar.disabled = false;
+
+            } catch (error) {
+                tbody.innerHTML = `<tr><td colspan="4" class="px-6 py-4 text-center text-red-500">Erro ao comunicar com o servidor.</td></tr>`;
+            }
+        }
+
+        function exportarExcel() {
+            if(dadosCortes.length === 0) return;
+            
+            // Cria uma planilha do SheetJS a partir do JSON
+            const worksheet = XLSX.utils.json_to_sheet(dadosCortes);
+            const workbook = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(workbook, worksheet, "Cortes");
+            
+            // Força o download
+            XLSX.writeFile(workbook, "Relatorio_Cortes.xlsx");
+        }
+    </script>
+</body>
+</html>

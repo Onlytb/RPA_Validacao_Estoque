@@ -1,0 +1,469 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Validação de Estoque</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.sheetjs.com/xlsx-latest/package/dist/xlsx.full.min.js"></script>
+    
+    <style>
+        @keyframes olharLado {
+            0%, 49.9% { transform: translateX(-5px) scaleX(1); }
+            50%, 99.9% { transform: translateX(5px) scaleX(-1); }
+            100% { transform: translateX(-5px) scaleX(1); }
+        }
+        .anim-olhos { display: inline-block; animation: olharLado 2s infinite; }
+    </style>
+</head>
+<body class="bg-slate-50 font-sans text-slate-800 min-h-screen flex items-start justify-center p-6">
+
+    <div class="max-w-5xl w-full flex flex-col gap-6">
+        
+        <div class="w-full bg-white rounded-2xl shadow-xl overflow-hidden border border-slate-200">
+            <div class="bg-blue-600 p-6 text-white flex justify-between items-center">
+                <div>
+                    <h1 class="text-2xl font-bold flex items-center gap-2">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 13V6a2 2 0 00-2-2H6a2 2 0 00-2 2v7m16 0v5a2 2 0 01-2 2H6a2 2 0 01-2-2v-5m16 0h-2.586a1 1 0 00-.707.293l-2.414 2.414a1 1 0 01-.707.293h-3.172a1 1 0 01-.707-.293l-2.414-2.414A1 1 0 006.586 13H4"></path></svg>
+                        Validação de Estoque Integrada
+                    </h1>
+                    <p class="text-blue-100 mt-1 text-sm">Selecione o atendimento e inicie a orquestração dos relatórios SAP.</p>
+                </div>
+            </div>
+
+            <div class="p-6 space-y-6">
+                <div>
+                    <label class="block text-sm font-semibold text-slate-700 mb-2">1. Selecionar Atendimento Base</label>
+                    <div class="flex gap-4">
+                        <select id="select-arquivo" class="flex-1 bg-slate-50 border border-slate-300 text-slate-900 text-sm rounded-lg focus:ring-blue-500 focus:border-blue-500 block p-2.5 shadow-sm">
+                            <option value="">Carregando arquivos...</option>
+                        </select>
+                        <button id="btn-iniciar" onclick="iniciarOrquestrador()" class="bg-emerald-500 hover:bg-emerald-600 text-white font-bold py-2 px-6 rounded-lg transition-colors flex items-center gap-2 shadow-sm disabled:opacity-50 disabled:cursor-not-allowed">
+                            <span id="btn-text">Iniciar Automação</span>
+                        </button>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-sm font-semibold text-slate-700 mb-2">2. Status do Processamento</label>
+                    <div class="flex items-center gap-6 p-6 bg-slate-50 rounded-xl border border-slate-200">
+                        <div id="robot-avatar" class="relative w-24 h-24 bg-slate-200 rounded-full flex items-center justify-center transition-all duration-500 shadow-inner shrink-0">
+                            <span id="robot-face" class="text-5xl transition-transform duration-300">🤖</span>
+                        </div>
+                        <div class="flex-1">
+                            <div class="bg-white p-4 rounded-2xl rounded-tl-none shadow-sm border border-slate-200 relative">
+                                <div class="absolute w-4 h-4 bg-white border-l border-t border-slate-200 -left-2 top-4 transform -rotate-45"></div>
+                                <p id="robot-bubble" class="text-slate-700 font-medium text-lg min-h-[3rem] flex items-center">
+                                    Olá! Sou o seu assistente de automação. Escolha um arquivo acima e clique em iniciar.
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="mt-4">
+                        <details class="group">
+                            <summary class="text-sm text-blue-600 hover:text-blue-800 cursor-pointer font-medium select-none flex items-center gap-1">
+                                <svg class="w-4 h-4 transition-transform group-open:rotate-90" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path></svg>
+                                Ver detalhes técnicos (Terminal)
+                            </summary>
+                            <div id="log-panel" class="bg-slate-900 rounded-lg p-4 h-48 overflow-y-auto font-mono text-xs shadow-inner border border-slate-800 mt-2">
+                                <div class="text-slate-500 italic mb-1">Aguardando início do processo...</div>
+                            </div>
+                        </details>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Painel de Cadastro e Alertas (Exibido no topo assim que a análise é carregada) -->
+        <div id="painel-cadastro" class="w-full flex flex-col gap-6 hidden">
+            <!-- 1. Grid de 0100 e 200 (Primeira Parte) -->
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <!-- Cadastrar na Linha (0100) -->
+                <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden flex flex-col">
+                    <div class="bg-slate-100 p-4 border-b border-slate-200 flex items-center justify-between">
+                        <h3 class="font-bold text-slate-800 flex items-center gap-2">
+                            <span class="text-xl">🏢</span> Cadastrar na Linha (0100)
+                        </h3>
+                        <span id="badge-0100" class="bg-slate-200 text-slate-600 text-xs font-bold px-2 py-1 rounded-full">Aguardando</span>
+                    </div>
+                    <div id="lista-0100" class="p-6 flex-1 flex flex-wrap gap-2 items-start content-start bg-slate-50 min-h-[120px]"></div>
+                </div>
+
+                <!-- Cadastrar no 200 -->
+                <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden flex flex-col">
+                    <div class="bg-slate-100 p-4 border-b border-slate-200 flex items-center justify-between">
+                        <h3 class="font-bold text-slate-800 flex items-center gap-2">
+                            <span class="text-xl">🏭</span> Cadastrar no GV
+                        </h3>
+                        <span id="badge-0200" class="bg-slate-200 text-slate-600 text-xs font-bold px-2 py-1 rounded-full">Aguardando</span>
+                    </div>
+                    <div id="lista-0200" class="p-6 flex-1 flex flex-wrap gap-2 items-start content-start bg-slate-50 min-h-[120px]"></div>
+                </div>
+            </div>
+
+            <!-- 2. Cadastrar PackSpec (Especificação de Embalagem) (Logo Abaixo) -->
+            <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden flex flex-col">
+                <div class="bg-amber-50 p-4 border-b border-slate-200 flex items-center justify-between">
+                    <h3 class="font-bold text-slate-800 flex items-center gap-2">
+                        <span class="text-xl">📦</span> Cadastrar PackSpec (Especificação de Embalagem)
+                    </h3>
+                    <span id="badge-packspec" class="bg-slate-200 text-slate-600 text-xs font-bold px-2 py-1 rounded-full">Aguardando</span>
+                </div>
+                <div id="lista-packspec" class="p-6 flex flex-wrap gap-2 items-start content-start bg-white min-h-[100px]"></div>
+            </div>
+
+            <!-- 3. Sem Referência de Pallet (Não encontrados no qt_por_pallet) (Seguido) -->
+            <div class="bg-white rounded-2xl shadow-sm border border-orange-300 overflow-hidden flex flex-col">
+                <div class="bg-orange-50 p-4 border-b border-orange-200 flex items-center justify-between">
+                    <h3 class="font-bold text-slate-800 flex items-center gap-2">
+                        <span class="text-xl">⚠️</span> Sem Referência de Pallet (Não encontrados no qt_por_pallet)
+                    </h3>
+                    <span id="badge-sem-ref" class="bg-slate-200 text-slate-600 text-xs font-bold px-2 py-1 rounded-full">Aguardando</span>
+                </div>
+                <div id="lista-sem-ref" class="p-6 flex flex-wrap gap-2 items-start content-start bg-orange-50/30 min-h-[100px]"></div>
+            </div>
+        </div>
+
+        <!-- 4. Análise de Cortes e Cadastros (Por Último) -->
+        <div class="w-full bg-white rounded-2xl shadow-xl overflow-hidden border border-slate-200 mb-10">
+            <div class="bg-slate-50 border-b border-slate-200 p-6 flex justify-between items-center">
+                <h2 class="text-xl font-bold text-slate-800">3. Análise de Cortes e Cadastros</h2>
+                <div class="flex gap-3">
+                    <button id="btn-gerar" onclick="carregarAnalise()" class="bg-blue-100 text-blue-700 hover:bg-blue-200 font-semibold py-2 px-4 rounded-lg transition-colors text-sm shadow-sm disabled:opacity-50 disabled:cursor-not-allowed">
+                        Atualizar Manualmente
+                    </button>
+                    <button id="btn-exportar" onclick="exportarExcel()" disabled class="bg-emerald-100 text-emerald-700 hover:bg-emerald-200 font-semibold py-2 px-4 rounded-lg transition-colors text-sm disabled:opacity-50 disabled:cursor-not-allowed shadow-sm">
+                        Baixar Excel (Faltantes)
+                    </button>
+                </div>
+            </div>
+            
+            <div class="p-6">
+                <div class="overflow-x-auto rounded-lg border border-slate-200 shadow-sm">
+                    <table class="w-full text-sm text-left text-slate-600">
+                        <thead class="text-xs text-slate-700 uppercase bg-slate-100 border-b border-slate-200">
+                            <tr>
+                                <th class="px-6 py-3 font-bold">Produto</th>
+                                <th class="px-6 py-3 font-bold">Qtd. Nec</th>
+                                <th class="px-6 py-3 font-bold">Qtd. Disp</th>
+                                <th class="px-6 py-3 font-bold text-red-600">Faltante</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tabela-resultados">
+                            <tr>
+                                <td colspan="4" class="px-6 py-8 text-center text-slate-400 italic">
+                                    Nenhum histórico encontrado. Aguardando a primeira extração.
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let dadosCortes = [];
+        let timerEspera; 
+        let roboRodandoAqui = false; 
+
+        const frasesEspera = [
+            "Aguenta aí, o SAP costuma ser devagar...",
+            "Ainda estou trabalhando nisso! Quase lá...",
+            "Processando os dados... 🚀",
+            "Buscando as informações no armazém...",
+            "Não me abandone, estou calculando tudo direitinho!"
+        ];
+
+        document.addEventListener('DOMContentLoaded', async () => {
+            const select = document.getElementById('select-arquivo');
+            try {
+                const response = await fetch('/api/arquivos');
+                const data = await response.json();
+                select.innerHTML = '';
+                if(data.arquivos.length === 0) {
+                    select.innerHTML = '<option value="">Nenhuma planilha encontrada</option>';
+                } else {
+                    data.arquivos.forEach(arq => {
+                        const option = document.createElement('option');
+                        option.value = arq; option.textContent = arq;
+                        select.appendChild(option);
+                    });
+                }
+            } catch (error) {
+                select.innerHTML = '<option value="">Erro ao buscar arquivos</option>';
+            }
+
+            carregarUltimaAnalise();
+            setInterval(checarStatusRobo, 3000);
+        });
+
+        async function checarStatusRobo() {
+            if (roboRodandoAqui) return; 
+
+            try {
+                const res = await fetch('/api/status');
+                const data = await res.json();
+                const btn = document.getElementById('btn-iniciar');
+                const select = document.getElementById('select-arquivo');
+                const btnText = document.getElementById('btn-text');
+
+                if (data.ocupado) {
+                    btn.disabled = true;
+                    select.disabled = true;
+                    btn.classList.replace('bg-emerald-500', 'bg-orange-500');
+                    btn.classList.replace('hover:bg-emerald-600', 'hover:bg-orange-600');
+                    btnText.innerHTML = "⚠️ Em uso por outro usuário";
+                    atualizarMascote('trabalhando', "Psiu... Outro usuário está rodando a automação agora. Aguarde a sua vez!");
+                } else {
+                    if (select.options.length > 0 && select.options[0].value !== "") {
+                        btn.disabled = false;
+                    }
+                    select.disabled = false;
+                    btn.classList.replace('bg-orange-500', 'bg-emerald-500');
+                    btn.classList.replace('hover:bg-orange-600', 'hover:bg-emerald-600');
+                    btnText.innerHTML = "Iniciar Automação";
+                    
+                    const bubble = document.getElementById('robot-bubble');
+                    if(bubble.textContent.includes("Outro usuário")) {
+                        atualizarMascote('pronto', "O robô está livre! Pode iniciar quando quiser.");
+                    }
+                }
+            } catch (error) {}
+        }
+
+        function atualizarMascote(estado, mensagemLimpa) {
+            const face = document.getElementById('robot-face');
+            const avatar = document.getElementById('robot-avatar');
+            const bubble = document.getElementById('robot-bubble');
+
+            if (mensagemLimpa && !mensagemLimpa.includes("===") && !mensagemLimpa.includes("🧹")) {
+                bubble.textContent = mensagemLimpa;
+            }
+
+            if (estado === 'trabalhando') {
+                face.innerHTML = '<span class="anim-olhos">👀</span>';
+                avatar.className = 'relative w-24 h-24 bg-blue-100 rounded-full flex items-center justify-center transition-all duration-300 shadow-inner shrink-0 animate-pulse scale-105';
+            } else if (estado === 'sucesso') {
+                face.innerHTML = '🥳';
+                avatar.className = 'relative w-24 h-24 bg-emerald-100 rounded-full flex items-center justify-center transition-all duration-500 shadow-inner shrink-0';
+                bubble.innerHTML = "<span class='text-emerald-600 font-bold'>" + bubble.textContent + "</span>";
+            } else if (estado === 'erro') {
+                face.innerHTML = '😵';
+                avatar.className = 'relative w-24 h-24 bg-red-100 rounded-full flex items-center justify-center transition-all duration-500 shadow-inner shrink-0';
+                bubble.innerHTML = "<span class='text-red-600 font-bold'>" + bubble.textContent + "</span>";
+            } else {
+                face.innerHTML = '🤖';
+                avatar.className = 'relative w-24 h-24 bg-slate-200 rounded-full flex items-center justify-center transition-all duration-500 shadow-inner shrink-0';
+            }
+        }
+
+        function iniciarCronometroEmpatia() {
+            const tempoAleatorio = Math.floor(Math.random() * (60000 - 30000 + 1)) + 30000;
+            clearTimeout(timerEspera); 
+            timerEspera = setTimeout(() => {
+                const frase = frasesEspera[Math.floor(Math.random() * frasesEspera.length)];
+                atualizarMascote('trabalhando', frase);
+                iniciarCronometroEmpatia();
+            }, tempoAleatorio);
+        }
+
+        function formatarLogTerminal(mensagem) {
+            if(mensagem.includes("✅")) return `<div class="text-emerald-400 font-semibold mb-1">${mensagem}</div>`;
+            if(mensagem.includes("❌")) return `<div class="text-red-400 font-semibold mb-1">${mensagem}</div>`;
+            if(mensagem.includes("->")) return `<div class="text-blue-300 ml-4 mb-1">${mensagem}</div>`;
+            if(mensagem.includes("===")) return `<div class="text-slate-500 my-2">${mensagem}</div>`;
+            if(mensagem.includes("[")) return `<div class="text-purple-300 font-bold mt-2 mb-1">${mensagem}</div>`;
+            if(mensagem.includes("▶️")) return `<div class="text-yellow-300 font-bold mt-2 mb-1">${mensagem}</div>`;
+            return `<div class="text-slate-400 mb-1">${mensagem}</div>`;
+        }
+
+        function iniciarOrquestrador() {
+            const arquivo = document.getElementById('select-arquivo').value;
+            if(!arquivo) return alert("Selecione um arquivo.");
+
+            roboRodandoAqui = true; 
+
+            const btn = document.getElementById('btn-iniciar');
+            const btnGerar = document.getElementById('btn-gerar');
+            const btnExportar = document.getElementById('btn-exportar');
+            const btnText = document.getElementById('btn-text');
+            const logPanel = document.getElementById('log-panel');
+            const tbody = document.getElementById('tabela-resultados');
+            const painelCadastro = document.getElementById('painel-cadastro');
+            
+            btn.disabled = true;
+            btnGerar.disabled = true;
+            btnExportar.disabled = true;
+            
+            painelCadastro.classList.add('hidden');
+            tbody.innerHTML = '<tr><td colspan="4" class="px-6 py-12 text-center text-slate-500 italic font-medium bg-slate-50">⏳ Automação em andamento... A análise anterior foi ocultada para não causar confusão. Aguarde a conclusão!</td></tr>';
+            
+            btnText.textContent = "Processando SAP...";
+            atualizarMascote('trabalhando', "Conectando ao servidor do SAP...");
+            logPanel.innerHTML = formatarLogTerminal("🔄 Iniciando orquestração...");
+            
+            iniciarCronometroEmpatia();
+
+            const ws = new WebSocket(`ws://${window.location.host}/ws/iniciar`);
+            ws.onopen = () => ws.send(JSON.stringify({ arquivo: arquivo }));
+            
+            ws.onmessage = (event) => {
+                const msg = event.data;
+                
+                logPanel.innerHTML += formatarLogTerminal(msg);
+                logPanel.scrollTop = logPanel.scrollHeight; 
+                
+                const msgLimpa = msg.replace("✅", "").replace("❌", "").replace("->", "").replace("🚀", "").replace(/\[.*?\]/g, "").trim();
+
+                if (msg.includes("❌")) {
+                    clearTimeout(timerEspera); 
+                    atualizarMascote('erro', msgLimpa);
+                    btnGerar.disabled = false; 
+                    btn.disabled = false;
+                    btnText.textContent = "Iniciar Automação";
+                    roboRodandoAqui = false;
+                    
+                } else if (msg.includes("[SISTEMA] Processo Orquestrado Finalizado")) {
+                    clearTimeout(timerEspera); 
+                    atualizarMascote('sucesso', "Missão cumprida! Todos os relatórios foram extraídos. Atualizando a tabela de análise agora!");
+                    btn.disabled = false;
+                    btnText.textContent = "Iniciar Automação";
+                    btnGerar.disabled = false;
+                    roboRodandoAqui = false;
+                    
+                    setTimeout(() => {
+                        carregarAnalise(arquivo);
+                    }, 1000);
+                    
+                } else {
+                    atualizarMascote('trabalhando', msgLimpa);
+                    iniciarCronometroEmpatia(); 
+                }
+            };
+
+            ws.onerror = () => {
+                clearTimeout(timerEspera);
+                atualizarMascote('erro', "Opa! Perdi a conexão com o servidor. Chame o suporte técnico!");
+                logPanel.innerHTML += formatarLogTerminal("❌ Erro crítico de WebSocket.");
+                btn.disabled = false;
+                btnGerar.disabled = false;
+                btnText.textContent = "Iniciar Automação";
+                roboRodandoAqui = false;
+            };
+        }
+
+        async function carregarAnalise(nomeArquivoOrigem) {
+            const tbody = document.getElementById('tabela-resultados');
+            const painelCadastro = document.getElementById('painel-cadastro');
+            const arquivo = nomeArquivoOrigem || document.getElementById('select-arquivo').value;
+            
+            painelCadastro.classList.add('hidden');
+            tbody.innerHTML = '<tr><td colspan="4" class="px-6 py-4 text-center">Calculando dados...</td></tr>';
+            
+            try {
+                const url = `/api/validar_estoque?arquivo_base=${encodeURIComponent(arquivo)}&t=${new Date().getTime()}`;
+                const response = await fetch(url);
+                const result = await response.json();
+                renderizarTabela(result);
+            } catch (error) {
+                tbody.innerHTML = `<tr><td colspan="4" class="px-6 py-4 text-center text-red-500">Erro ao comunicar com o servidor.</td></tr>`;
+            }
+        }
+
+        async function carregarUltimaAnalise() {
+            const tbody = document.getElementById('tabela-resultados');
+            try {
+                const response = await fetch('/api/ultima_analise');
+                const result = await response.json();
+                
+                if(result.status === "vazio") {
+                    tbody.innerHTML = '<tr><td colspan="4" class="px-6 py-8 text-center text-slate-400 italic">Nenhum histórico recente encontrado. Aguardando processamento.</td></tr>';
+                    return;
+                }
+                renderizarTabela(result, true);
+            } catch (error) {
+                console.error("Erro ao carregar análise inicial", error);
+            }
+        }
+
+        function renderizarTabela(result, isHistorico = false) {
+            const tbody = document.getElementById('tabela-resultados');
+            const btnExportar = document.getElementById('btn-exportar');
+            const painelCadastro = document.getElementById('painel-cadastro');
+
+            if(result.status === "erro") {
+                tbody.innerHTML = `<tr><td colspan="4" class="px-6 py-4 text-center text-red-500">${result.mensagem}</td></tr>`;
+                painelCadastro.classList.add('hidden');
+                return;
+            }
+
+            // 1. TABELA DE ESTOQUE
+            dadosCortes = result.dados || [];
+            const nomeOrigem = result.arquivo_origem || 'Desconhecido';
+            let avisoHistorico = isHistorico ? ' <span class="text-orange-500 font-normal">(Baseado na Última Extração)</span>' : ' <span class="text-blue-500 font-normal">(Análise Recente)</span>';
+
+            if(dadosCortes.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="4" class="px-6 py-8 text-center text-emerald-600 font-bold">🎉 Estoque perfeito! Tudo atende o arquivo: <b>${nomeOrigem}</b> ${avisoHistorico}</td></tr>`;
+                btnExportar.disabled = true;
+            } else {
+                tbody.innerHTML = `<tr><td colspan="4" class="px-6 py-2 text-center text-xs bg-blue-50 text-blue-800 font-semibold border-b">Base do atendimento: ${nomeOrigem} ${avisoHistorico}</td></tr>`;
+                dadosCortes.forEach(item => {
+                    const tr = document.createElement('tr');
+                    tr.className = "bg-white border-b hover:bg-slate-50";
+                    tr.innerHTML = `
+                        <td class="px-6 py-2 font-medium text-slate-900">${item['Produto'] || '-'}</td>
+                        <td class="px-6 py-2 text-slate-600">${item['Qtd_Nec'] || 0}</td>
+                        <td class="px-6 py-2 text-emerald-600 font-medium">${item['Qtd_Disp'] || 0}</td>
+                        <td class="px-6 py-2 text-red-600 font-bold">${item['Faltante'] || 0}</td>
+                    `;
+                    tbody.appendChild(tr);
+                });
+                btnExportar.disabled = false;
+            }
+
+            // 2. CARDS DE CADASTRO
+            painelCadastro.classList.remove('hidden');
+            
+            const renderizarLista = (idLista, idBadge, itens) => {
+                const div = document.getElementById(idLista);
+                const badge = document.getElementById(idBadge);
+                
+                if (!itens || itens.length === 0) {
+                    div.innerHTML = `
+                        <div class="w-full flex flex-col items-center justify-center text-emerald-600 pt-2">
+                            <svg class="w-10 h-10 mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                            <span class="font-bold">Tudo Cadastrado!</span>
+                        </div>`;
+                    badge.className = "bg-emerald-100 text-emerald-700 text-xs font-bold px-2 py-1 rounded-full";
+                    badge.textContent = "0 Pendências";
+                } else {
+                    div.innerHTML = '';
+                    badge.className = "bg-red-100 text-red-700 text-xs font-bold px-2 py-1 rounded-full animate-pulse";
+                    badge.textContent = `${itens.length} Faltantes`;
+                    
+                    itens.forEach(sku => {
+                        const tag = document.createElement('span');
+                        tag.className = "px-3 py-1.5 bg-white border-2 border-red-200 text-red-700 font-mono font-bold text-sm rounded-lg shadow-sm hover:border-red-400 hover:bg-red-50 transition-colors cursor-default";
+                        tag.textContent = sku;
+                        div.appendChild(tag);
+                    });
+                }
+            };
+
+            renderizarLista('lista-packspec', 'badge-packspec', result.cadastrar_packspec); // Novo!
+            renderizarLista('lista-0100', 'badge-0100', result.cadastrar_linha);
+            renderizarLista('lista-0200', 'badge-0200', result.cadastrar_200);
+            renderizarLista('lista-sem-ref', 'badge-sem-ref', result.sem_ref_pallet);
+        }
+
+        function exportarExcel() {
+            if(dadosCortes.length === 0) return;
+            const worksheet = XLSX.utils.json_to_sheet(dadosCortes);
+            const workbook = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(workbook, worksheet, "Cortes");
+            XLSX.writeFile(workbook, "Relatorio_Cortes.xlsx");
+        }
+    </script>
+</body>
+</html>
